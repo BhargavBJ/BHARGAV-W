@@ -4,27 +4,31 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Bhargav B J - Portfolio</title>
-    <meta name="description" content="My portfolio">
+    <meta name="description" content="Bhargav B J: AI & ML enthusiast, project builder and deep learning explorer.">
     <meta name="author" content="Bhargav B J" />
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;700;900&family=Rajdhani:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <meta name="theme-color" content="#f1efec" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#111010" media="(prefers-color-scheme: dark)">
+    <script>
+      // Set the theme before the page paints, to avoid a flash of the wrong one.
+      let saved;
+      try { saved = localStorage.getItem("theme"); } catch (e) {}
+      document.documentElement.dataset.theme =
+        saved || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    </script>
 
-    
-    
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="https://lovable.dev/opengraph-image-p98pqg.png" />
+    <meta property="og:image" content="https://bhargav-w.vercel.app/og.jpg" />
 
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:site" content="@BhargavBJ" />
-    <meta name="twitter:image" content="https://lovable.dev/opengraph-image-p98pqg.png" />
+    <meta name="twitter:image" content="https://bhargav-w.vercel.app/og.jpg" />
     
   
-  <link rel="icon" type="image/x-icon" href="https://storage.googleapis.com/gpt-engineer-file-uploads/33tQT11gLJcrlkQwyJn9jXx5BoI2/uploads/1760859042425-images (1).jpeg">
+  <link rel="icon" type="image/png" href="/favicon.png">
   <meta property="og:title" content="Bhargav B J - Portfolio">
   <meta name="twitter:title" content="Bhargav B J - Portfolio">
-  <meta property="og:description" content="My portfolio">
-  <meta name="twitter:description" content="My portfolio">
+  <meta property="og:description" content="Bhargav B J: AI & ML enthusiast, project builder and deep learning explorer.">
+  <meta name="twitter:description" content="Bhargav B J: AI & ML enthusiast, project builder and deep learning explorer.">
 </head>
 
   <body>

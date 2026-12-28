@@ -1,7 +1,7 @@
 import type { Config } from "tailwindcss";
 
 export default {
-  darkMode: ["class"],
+  darkMode: ["selector", '[data-theme="dark"]'],
   content: ["./pages/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}", "./app/**/*.{ts,tsx}", "./src/**/*.{ts,tsx}"],
   prefix: "",
   theme: {
@@ -14,8 +14,8 @@ export default {
     },
     extend: {
       fontFamily: {
-        'orbitron': ['Orbitron', 'sans-serif'],
-        'rajdhani': ['Rajdhani', 'sans-serif'],
+        display: ['"Bodoni Moda Variable"', 'Didot', 'serif'],
+        sans: ['"Nunito Sans Variable"', 'Avenir Next', 'sans-serif'],
       },
       colors: {
         border: "hsl(var(--border))",
@@ -51,22 +51,11 @@ export default {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
-        neon: {
-          cyan: "hsl(var(--neon-cyan))",
-          blue: "hsl(var(--neon-blue))",
-          magenta: "hsl(var(--neon-magenta))",
-          purple: "hsl(var(--neon-purple))",
-        },
       },
       borderRadius: {
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
-      },
-      boxShadow: {
-        'neon': '0 0 5px hsl(var(--primary)), 0 0 20px hsl(var(--primary))',
-        'neon-strong': '0 0 10px hsl(var(--primary)), 0 0 40px hsl(var(--primary)), 0 0 80px hsl(var(--primary))',
-        'neon-accent': '0 0 5px hsl(var(--accent)), 0 0 20px hsl(var(--accent))',
       },
       keyframes: {
         "accordion-down": {
@@ -77,37 +66,10 @@ export default {
           from: { height: "var(--radix-accordion-content-height)" },
           to: { height: "0" },
         },
-        "glow-pulse": {
-          "0%, 100%": { 
-            opacity: "1",
-            filter: "drop-shadow(0 0 2px hsl(var(--primary))) drop-shadow(0 0 10px hsl(var(--primary)))"
-          },
-          "50%": { 
-            opacity: "0.8",
-            filter: "drop-shadow(0 0 4px hsl(var(--primary))) drop-shadow(0 0 20px hsl(var(--primary)))"
-          },
-        },
-        "grid-flow": {
-          "0%": { transform: "translateY(0)" },
-          "100%": { transform: "translateY(20px)" },
-        },
-        "fade-in-up": {
-          "0%": {
-            opacity: "0",
-            transform: "translateY(20px)"
-          },
-          "100%": {
-            opacity: "1",
-            transform: "translateY(0)"
-          }
-        },
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
-        "glow-pulse": "glow-pulse 2s ease-in-out infinite",
-        "grid-flow": "grid-flow 3s ease-in-out infinite",
-        "fade-in-up": "fade-in-up 0.6s ease-out",
       },
     },
   },
