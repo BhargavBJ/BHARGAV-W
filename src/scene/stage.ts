@@ -20,8 +20,10 @@ export interface Stage {
   onFrame: (() => void) | null;
   /** Whether gold has crept over this point of the page. */
   gilded(x: number, y: number): boolean;
-  /** Morph the sphere into a new break. Without a point, it is hit near the middle. */
-  strike(x?: number, y?: number): void;
+  /** Whether any gold is on the screen at all. */
+  golden(): boolean;
+  /** Morph the sphere into a new break. */
+  strike(): void;
   destroy(): void;
 }
 
@@ -32,6 +34,12 @@ const GILD_AFTER = 60; // seconds
 const GILD_FOR = 150;
 const DRAIN = 2.6;
 
+let sessionQuality = 1; // kept if the page is left and opened again
+const PIXELS = 3e6; // the most the canvas ever draws
+const LEAST = 0.45; // of the full resolution
+const STRIPS = 8; // each face of a new stone is carved in this many goes, so no frame is held up
+
+interface Stone { texture: WebGLTexture | null; unit: number; lean: number[] }
 type Matrix = number[][];
 const times = (a: Matrix, b: Matrix) => a.map((row) => [0, 1, 2].map((j) => row[0] * b[0][j] + row[1] * b[1][j] + row[2] * b[2][j]));
 /** Roll the sphere as if a finger moved x to the right and y down across its front, in radians. */
@@ -48,12 +56,15 @@ function tidy([u, v]: Matrix): Matrix {
   return [a, b, [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]];
 }
 
-export function createStage(canvas: HTMLCanvasElement, pose: Pose, calm: MediaQueryList): Stage | null {
-  const context = canvas.getContext("webgl2", { alpha: false, antialias: false, powerPreference: "high-performance" });
+/** Returns null where there is no graphics chip to draw with, and calls giveUp if the one there is cannot keep up. */
+export function createStage(canvas: HTMLCanvasElement, pose: Pose, calm: MediaQueryList, giveUp: () => void): Stage | null {
+  const context = canvas.getContext("webgl2", { alpha: false, antialias: false, powerPreference: "high-performance", failIfMajorPerformanceCaveat: true });
   if (!context?.getExtension("EXT_color_buffer_float")) return null;
   const gl = context;
+  const named = gl.getExtension("WEBGL_debug_renderer_info"); // some browsers draw in software without saying so
+  if (/swiftshader|llvmpipe|basic render|software/i.test(String(gl.getParameter(named ? named.UNMASKED_RENDERER_WEBGL : gl.RENDERER)))) return null;
 
-  function program(fragment: string) {
+  function begin(fragment: string) {
     const made = gl.createProgram()!;
     for (const [type, source] of [[gl.VERTEX_SHADER, FULLSCREEN], [gl.FRAGMENT_SHADER, fragment]] as const) {
       const shader = gl.createShader(type)!;
@@ -62,6 +73,9 @@ export function createStage(canvas: HTMLCanvasElement, pose: Pose, calm: MediaQu
       gl.attachShader(made, shader);
     }
     gl.linkProgram(made);
+    return made;
+  }
+  function program(made: WebGLProgram) {
     if (!gl.getProgramParameter(made, gl.LINK_STATUS)) {
       const logs = gl.getAttachedShaders(made)!.map((shader) => gl.getShaderInfoLog(shader)).join("\n");
       throw new Error(`Shader failed: ${logs}`);
@@ -76,7 +90,7 @@ export function createStage(canvas: HTMLCanvasElement, pose: Pose, calm: MediaQu
   type Program = ReturnType<typeof program>;
   let carve: Program, chunks: Program, leaf: Program, veins: Program, backdrop: Program, sphere: Program;
   try {
-    [carve, chunks, leaf, veins, backdrop, sphere] = [CARVE, CHUNKS, LEAF_TILE, VEINS, BACKDROP, SPHERE].map(program);
+    [carve, chunks, leaf, veins, backdrop, sphere] = [CARVE, CHUNKS, LEAF_TILE, VEINS, BACKDROP, SPHERE].map(begin).map(program); // begin them all first, so they compile side by side
   } catch (error) {
     console.error(error);
     return null;
@@ -87,16 +101,13 @@ export function createStage(canvas: HTMLCanvasElement, pose: Pose, calm: MediaQu
   const target = gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, target);
 
-  const size = Math.min(innerWidth, innerHeight) < 700 ? 512 : 1024;
-  const stones = [0, 2].map((unit) => { // the one on show, and a spare to carve the next break into
-    const texture = gl.createTexture();
-    gl.activeTexture(gl.TEXTURE0 + unit);
-    gl.bindTexture(gl.TEXTURE_CUBE_MAP, texture);
-    gl.texStorage2D(gl.TEXTURE_CUBE_MAP, Math.log2(size) + 1, gl.RGBA16F, size, size);
-    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    return { texture, unit, lean: [0, 0, 0, 0] };
-  });
-  function carveFace(stone: (typeof stones)[number], cracks: Cracks, face: number) {
+  const pieces = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE4);
+  gl.bindTexture(gl.TEXTURE_CUBE_MAP, pieces);
+  gl.texStorage2D(gl.TEXTURE_CUBE_MAP, 1, gl.RGBA16F, 512, 512);
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  let size = 512;
+  function carveFace(stone: Stone, cracks: Cracks, face: number, strip = 0, strips = 1) {
     stone.lean = cracks.lean;
     gl.bindFramebuffer(gl.FRAMEBUFFER, target);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X + face, stone.texture, 0);
@@ -118,17 +129,15 @@ export function createStage(canvas: HTMLCanvasElement, pose: Pose, calm: MediaQu
     gl.uniform3fv(carve.at("uPull"), cracks.pull);
     gl.uniform3fv(carve.at("uAxis"), cracks.axis);
     gl.uniform3fv(carve.at("uSeed"), cracks.seed);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(0, (size / strips) * strip, size, size / strips);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.SCISSOR_TEST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    if (face < 5) return;
+    if (face < 5 || strip < strips - 1) return;
     gl.activeTexture(gl.TEXTURE0 + stone.unit);
     gl.generateMipmap(gl.TEXTURE_CUBE_MAP);
   }
-  const pieces = gl.createTexture();
-  gl.activeTexture(gl.TEXTURE4);
-  gl.bindTexture(gl.TEXTURE_CUBE_MAP, pieces);
-  gl.texStorage2D(gl.TEXTURE_CUBE_MAP, 1, gl.RGBA16F, 512, 512);
-  gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   /** Decide in which order the crust gives way: by pure chance, region by region, as a rough sweep, or a mixture. */
   function breakUp() {
     const share = [Math.random(), Math.random() ** 2, Math.random() ** 3], sum = share[0] + share[1] + share[2];
@@ -148,6 +157,26 @@ export function createStage(canvas: HTMLCanvasElement, pose: Pose, calm: MediaQu
   }
 
   const first = firstCracks();
+  // Carve a sliver to see how fast this device is. The first go includes warming up, so time the second.
+  const sliver = (strip: number) => {
+    const from = performance.now();
+    carveFace({ texture: pieces, unit: 4, lean: [] }, first, 0, strip, 8);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, new Float32Array(4)); // waits until it is done
+    return performance.now() - from;
+  };
+  sliver(0);
+  const pace = sliver(1);
+  if (pace > 25) return null;
+  size = pace > 6 || Math.min(innerWidth, innerHeight) < 700 ? 512 : 1024;
+  const stones: Stone[] = [0, 2].map((unit) => { // the one on show, and a spare to carve the next break into
+    const texture = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_CUBE_MAP, texture);
+    gl.texStorage2D(gl.TEXTURE_CUBE_MAP, Math.log2(size) + 1, gl.RGBA16F, size, size);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    return { texture, unit, lean: [0, 0, 0, 0] };
+  });
   for (let face = 0; face < 6; face++) carveFace(stones[0], first, face);
 
   function flatTexture(unit: number, format: number, width: number, height: number, wrap: number) {
@@ -169,7 +198,7 @@ export function createStage(canvas: HTMLCanvasElement, pose: Pose, calm: MediaQu
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
-  let slab: WebGLTexture | null = null, slabWidth = 0, slabHeight = 0;
+  let slab: WebGLTexture | null = null, slabWidth = 0, slabHeight = 0, slabAt = -1;
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
   const pointer = { x: 0, y: 0 };
@@ -178,12 +207,13 @@ export function createStage(canvas: HTMLCanvasElement, pose: Pose, calm: MediaQu
   const dragged = { x: 0, y: 0 };
   let facing: Matrix = roll([[1, 0, 0], [0, 1, 0], [0, 0, 1]], -0.3, 0.1), lastYaw = pose.yaw;
   let toward = pose.mix < 0.5 ? 1 : 0; // the theme the next change goes to
-  let quality = 1, scale = 1;
+  let quality = sessionQuality, scale = 1;
   let drag: { x: number; y: number; far: number } | null = null;
   let turn = [1, 0, 0, 0, 1, 0, 0, 0, 1]; // view to stone, in columns
 
   function resize() {
-    scale = Math.min(Math.max(devicePixelRatio, 1.5), 1.75) * quality; // at least 1.5, for clean edges
+    const enough = Math.max(1, Math.sqrt(PIXELS / (innerWidth * innerHeight)));
+    scale = Math.min(Math.max(devicePixelRatio, 1.5), 1.75, enough) * quality; // more than the screen has, where that is cheap, for clean edges
     canvas.width = Math.round(innerWidth * scale);
     canvas.height = Math.round(innerHeight * scale);
     drawn = "";
@@ -193,6 +223,7 @@ export function createStage(canvas: HTMLCanvasElement, pose: Pose, calm: MediaQu
     gl.deleteTexture(slab);
     [slabWidth, slabHeight] = [width, height];
     slab = flatTexture(1, gl.RGBA16F, width, height, gl.CLAMP_TO_EDGE);
+    slabAt = -1;
   }
 
   const BUSY = "a, button, input, textarea, .scroll";
@@ -216,9 +247,10 @@ export function createStage(canvas: HTMLCanvasElement, pose: Pose, calm: MediaQu
     drag = { x: event.clientX, y: event.clientY, far };
   };
   const up = (event: PointerEvent) => {
-    if (drag && drag.far < 6 && event.type === "pointerup") strike(event.clientX, event.clientY);
+    if (drag && drag.far < 6 && event.type === "pointerup") strike();
     drag = null;
   };
+  canvas.addEventListener("webglcontextlost", giveUp);
   addEventListener("resize", resize);
   addEventListener("pointerdown", down);
   addEventListener("pointermove", move);
@@ -265,67 +297,78 @@ export function createStage(canvas: HTMLCanvasElement, pose: Pose, calm: MediaQu
       && !(drain.r > 0 && Math.hypot(x - drain.x, y - drain.y) / across < drain.r);
   }
 
-  const stage: Stage = { pose, sway, onFrame: null, gilded, strike, destroy };
+  const stage: Stage = { pose, sway, onFrame: null, gilded, golden: () => spread.r > 0, strike, destroy };
 
   /* ---------- breaking it again ---------- */
 
+  // The next stone is carved ahead of time, a strip a frame, so a click is answered at once.
   const wave = { at: 0 };
-  let carving: { cracks: Cracks; face: number } | null = null;
-  let queued: (() => void) | null = null;
+  let next: { cracks: Cracks; done: number } | null = null, ready = false, wanted = false;
   let running: ReturnType<typeof animate> | null = null;
 
-  function strike(x = pose.x + (Math.random() - 0.5) * pose.r, y = pose.y + (Math.random() - 0.5) * pose.r) {
+  function strike() {
     if (pose.grow < 1) return; // still opening for the first time
-    if (carving || wave.at > 0) { queued = () => strike(x, y); return; }
-    const u = (x - pose.x) / pose.r, v = (pose.y - y) / pose.r, z = Math.sqrt(Math.max(0.05, 1 - u * u - v * v));
-    const [a, b, c, d, e, f, g, h, i] = turn;
-    const struck: [number, number, number] = [a * u + d * v + g * z, b * u + e * v + h * z, c * u + f * v + i * z];
-    carving = { cracks: randomCracks(struck), face: 0 };
-    breakUp();
-    if (calm.matches) return;
+    if (wave.at > 0 || !ready) { // hurry what is under way, then go again
+      wanted = true;
+      if (running) running.speed = 4;
+      return;
+    }
+    wanted = false;
+    if (calm.matches) { settle(); return; }
     spin.x += (Math.random() - 0.5) * 2.4; // the blow sets it turning
     spin.y += (Math.random() - 0.5) * 2.4;
     animate(pose, { heat: [{ to: 1.5, duration: 260 }, { to: 0, duration: 4200 }], ease: "outQuad" });
-  }
-  // One face a frame, so the page never stutters; then the wave runs.
-  function carveNext() {
-    if (!carving) return;
-    carveFace(stones[1], carving.cracks, carving.face++);
-    if (carving.face < 6) return;
-    carving = null;
-    if (calm.matches) { settle(); return; }
     running = animate(wave, { at: [0.001, 1], duration: 5200 + Math.random() * 1400, ease: "linear", onComplete: settle });
+  }
+  function carveNext() {
+    if (ready || wave.at > 0 || pose.grow < 1) return;
+    next ??= { cracks: randomCracks(anywhere()), done: 0 };
+    for (let i = wanted ? 3 : 1; i > 0 && next.done < 6 * STRIPS; i--, next.done++) {
+      carveFace(stones[1], next.cracks, Math.floor(next.done / STRIPS), next.done % STRIPS, STRIPS);
+    }
+    if (next.done < 6 * STRIPS) return;
+    breakUp();
+    next = null;
+    ready = true;
+    if (wanted) strike();
   }
   function settle() {
     stones.reverse();
     wave.at = 0;
+    running = null;
+    ready = false;
     drawn = "";
-    const next = queued;
-    queued = null;
-    next?.();
   }
 
-  let frame = 0, last = performance.now(), slow = 0, counted = 0, drawn = "";
+  let frame = 0, last = performance.now(), spent = 0, counted = 0, drawn = "";
 
   function draw(now: number) {
     frame = requestAnimationFrame(draw);
     const wait = now - last;
+    if (wait < 9.5 && !drag) return; // on fast screens every other frame is plenty, unless it is in someone's hand
     const dt = Math.min(0.05, wait / 1000);
     last = now;
     const still = calm.matches;
 
-    // Lower the resolution on machines that cannot keep up.
-    if (wait < 200 && ++counted > 30) {
-      if (wait > 26) slow++;
-      if (counted > 90) {
-        if (slow > 30 && quality > 0.45) { quality *= 0.75; resize(); }
-        counted = slow = 0;
+    // Draw less on machines that cannot keep up, and stop altogether if even that is too much for them.
+    if (wait < 1000 && !still) { // longer means the tab was away
+      spent += wait;
+      counted++;
+      if (spent > 700 && counted > 2) {
+        const each = spent / counted;
+        spent = counted = 0;
+        if (each > 45 && quality <= LEAST) { giveUp(); return; }
+        if (each > 24 && quality > LEAST) {
+          quality = sessionQuality = each > 60 ? LEAST : Math.max(LEAST, quality * 0.75);
+          resize();
+        }
       }
     }
 
     if (!still) {
-      sway.x += (pointer.x - sway.x) * 0.05;
-      sway.y += (pointer.y - sway.y) * 0.05;
+      const ease = 1 - Math.exp(-dt * 6);
+      sway.x += (pointer.x - sway.x) * ease;
+      sway.y += (pointer.y - sway.y) * ease;
       gild();
     }
     if (dragged.x || dragged.y || drag) {
@@ -356,15 +399,18 @@ export function createStage(canvas: HTMLCanvasElement, pose: Pose, calm: MediaQu
     const cx = (pose.x + sway.x * 22) * scale, cy = canvas.height - (pose.y + sway.y * 16) * scale, r = pose.r * scale;
     const time = still ? 40 : now / 1000 + 40;
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, target);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, slab, 0);
-    gl.viewport(0, 0, slabWidth, slabHeight);
-    gl.useProgram(veins.made);
-    gl.uniform2f(veins.at("uSize"), slabWidth, slabHeight);
-    gl.uniform2f(veins.at("uSpan"), (innerWidth / innerHeight) * 3, 3);
-    gl.uniform1f(veins.at("uTime"), time);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (slabAt < 0 || time - slabAt > 0.066) { // it changes too slowly to need every frame
+      slabAt = time;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, slab, 0);
+      gl.viewport(0, 0, slabWidth, slabHeight);
+      gl.useProgram(veins.made);
+      gl.uniform2f(veins.at("uSize"), slabWidth, slabHeight);
+      gl.uniform2f(veins.at("uSpan"), (innerWidth / innerHeight) * 3, 3);
+      gl.uniform1f(veins.at("uTime"), time);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
 
     const creep = ({ at }: Program) => { // the same gold covers the slab and the sphere
       gl.uniform1i(at("uVeins"), 1);
@@ -417,6 +463,7 @@ export function createStage(canvas: HTMLCanvasElement, pose: Pose, calm: MediaQu
     cancelAnimationFrame(frame);
     running?.cancel();
     document.documentElement.classList.remove("over-sphere");
+    canvas.removeEventListener("webglcontextlost", giveUp);
     removeEventListener("resize", resize);
     removeEventListener("pointerdown", down);
     removeEventListener("pointermove", move);

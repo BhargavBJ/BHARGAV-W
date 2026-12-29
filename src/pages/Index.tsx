@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { animate, createTimeline, stagger } from "animejs";
-import Cursor from "@/components/Cursor";
 import { useRepos } from "@/hooks/use-repos";
 import { createDust } from "@/scene/dust";
 import { calm, reveal } from "@/scene/motion";
@@ -22,6 +21,11 @@ const INKED = ".label, .name span, .tagline, .social a, .home-link, .bar nav a, 
 const fromHash = () => SECTIONS.find((name) => `#${name}` === location.hash) ?? null;
 const currentTheme = () => document.documentElement.dataset.theme as Theme;
 
+/** Whether this device already failed to draw the sphere; no need to stutter through that on every visit to the page. */
+function tooSlow() {
+  try { return sessionStorage.getItem("still") === "1"; } catch { return false; }
+}
+
 /** Where the sphere sits: the middle at home, the side (or a corner on phones) while reading. */
 function place(section: Section | null) {
   const w = innerWidth, h = innerHeight;
@@ -38,7 +42,7 @@ function place(section: Section | null) {
 const Index = () => {
   const [section, setSection] = useState<Section | null>(fromHash);
   const [theme, setTheme] = useState<Theme>(currentTheme);
-  const [flat, setFlat] = useState(false); // no WebGL: show a still picture instead
+  const [flat, setFlat] = useState(false); // show a still picture instead: no WebGL, or too slow for it
   const { repos, failed, retry } = useRepos();
 
   const root = useRef<HTMLDivElement>(null);
@@ -53,18 +57,28 @@ const Index = () => {
   /* ---------- the stage ---------- */
 
   useEffect(() => {
-    const made = createStage(canvas.current!, pose.current!, calm);
-    stage.current = made;
-    setFlat(!made);
-    if (made) {
-      made.onFrame = () => {
+    let made: Stage | null = null, later = 0;
+    const stop = () => {
+      made?.destroy();
+      made = stage.current = null;
+      setFlat(true);
+      try { sessionStorage.setItem("still", "1"); } catch { /* storage is off */ }
+    };
+    const begin = () => {
+      made = stage.current = tooSlow() ? null : createStage(canvas.current!, pose.current!, calm, stop);
+      setFlat(!made);
+      const drawing = made;
+      if (drawing) drawing.onFrame = () => {
         if (!rig.current) return;
-        rig.current.style.transform = `rotateY(${made.sway.x * 9}deg) rotateX(${-made.sway.y * 7}deg)`;
+        rig.current.style.transform = `rotateY(${drawing.sway.x * 9}deg) rotateX(${-drawing.sway.y * 7}deg)`;
       };
-    }
+    };
+    const painted = requestAnimationFrame(() => { later = window.setTimeout(begin); }); // the words first, then the heavy part
     // Text that gold has reached turns to dark ink, so it can still be read.
+    let inked = false;
     const ink = setInterval(() => {
-      if (!made) return;
+      if (!made || (!inked && !made.golden())) return;
+      inked = made.golden();
       for (const node of document.querySelectorAll<HTMLElement>(INKED)) {
         const box = node.getBoundingClientRect();
         node.classList.toggle("gilt", made.gilded(box.left + (node.closest(".title") ? box.width : Math.min(box.width, 300)) / 2, box.top + box.height / 2));
@@ -73,7 +87,7 @@ const Index = () => {
     const settle = () => Object.assign(pose.current!, place(fromHash()));
     const sweep = createDust(flakes.current!, () => currentTheme() === "dark");
     addEventListener("resize", settle);
-    return () => { made?.destroy(); sweep(); clearInterval(ink); removeEventListener("resize", settle); };
+    return () => { cancelAnimationFrame(painted); clearTimeout(later); made?.destroy(); sweep(); clearInterval(ink); removeEventListener("resize", settle); };
   }, []);
 
   /* ---------- opening: gold floods the broken stone, then the name ---------- */
@@ -81,16 +95,16 @@ const Index = () => {
   useLayoutEffect(() => {
     const node = root.current!;
     if (calm.matches) { pose.current!.grow = 1; return; }
-    const home = !fromHash();
+    const home = !fromHash() && performance.now() < 1500; // on a slow connection the words are already being read: leave them
     const timeline = createTimeline({ defaults: { ease: "outQuint" } });
     timeline
-      .add(pose.current!, { grow: [0, 1], duration: 2100, ease: "inOutQuad" }, 250)
-      .add(pose.current!, { heat: [1.6, 0], open: [0.7, 0], duration: 2600, ease: "outQuad" }, 700);
+      .add(pose.current!, { grow: [0, 1], duration: 1500, ease: "inOutQuad" }, 80)
+      .add(pose.current!, { heat: [1.6, 0], open: [0.7, 0], duration: 2200, ease: "outQuad" }, 350);
     if (home) {
       timeline
-        .add(node.querySelectorAll(".name span"), { opacity: [0, 1], translateY: ["0.35em", 0], duration: 1100, delay: stagger(55) }, 1100)
-        .add(node.querySelectorAll(".tagline, .social"), { opacity: [0, 1], translateY: [14, 0], duration: 900, delay: stagger(120) }, 1700)
-        .add(node.querySelectorAll(".label > span"), { opacity: [0, 1], translateY: [26, 0], duration: 1000, delay: stagger(90) }, 1500);
+        .add(node.querySelectorAll(".name span"), { opacity: [0, 1], translateY: ["0.35em", 0], duration: 800, delay: stagger(30) }, 300)
+        .add(node.querySelectorAll(".tagline, .social"), { opacity: [0, 1], translateY: [14, 0], duration: 700, delay: stagger(70) }, 600)
+        .add(node.querySelectorAll(".label > span"), { opacity: [0, 1], translateY: [26, 0], duration: 750, delay: stagger(50) }, 400);
     }
     return () => { timeline.complete(); timeline.cancel(); };
   }, []);
@@ -123,16 +137,16 @@ const Index = () => {
     if (calm.matches) { Object.assign(now, target, { quiet }); return; }
 
     const turn = section && cameFrom && SECTIONS.indexOf(section) < SECTIONS.indexOf(cameFrom) ? -1 : 1;
-    animate(now, { ...target, quiet, duration: 1350, ease: "inOutQuart" });
-    animate(now, { yaw: now.yaw + turn * 1.9, duration: 1700, ease: "inOutQuart" });
+    animate(now, { ...target, quiet, duration: 850, ease: "inOutCubic" });
+    animate(now, { yaw: now.yaw + turn * 1.9, duration: 1200, ease: "inOutCubic" });
     animate(now, { open: [{ to: 1, duration: 500 }, { to: 0, duration: 1300 }], heat: [{ to: 1.2, duration: 500 }, { to: 0, duration: 1300 }], ease: "inOutSine" });
 
     if (section) {
       const panel = document.querySelector(`#panel-${section}`)!;
       panel.querySelector(".scroll")!.scrollTop = 0;
-      reveal([panel.querySelector("h2")!, ...panel.querySelectorAll("form > *, .prose > *, .credits > li")].slice(0, 14), { delay: cameFrom ? 380 : 720 });
+      reveal([panel.querySelector("h2")!, ...panel.querySelectorAll("form > *, .prose > *, .credits > li")].slice(0, 14), { delay: cameFrom ? 90 : 180 });
     } else {
-      reveal(document.querySelectorAll(".label > span"), { delay: 620, gap: 60 });
+      reveal(document.querySelectorAll(".label > span"), { delay: 180, gap: 40 });
     }
   }, [section]);
 
@@ -145,7 +159,7 @@ const Index = () => {
     setTheme(next);
     const now = pose.current!, mix = next === "dark" ? 1 : 0;
     if (calm.matches) { now.mix = mix; return; }
-    animate(now, { mix, duration: 1700, ease: "inOutSine" });
+    animate(now, { mix, duration: 1200, ease: "inOutSine" });
     animate(now, { heat: [{ to: 1.4, duration: 600 }, { to: 0, duration: 1500 }], ease: "inOutSine" });
   }, []);
 
@@ -164,7 +178,7 @@ const Index = () => {
 
   return (
     <div ref={root} className={section ? "site reading" : "site"}>
-      <canvas ref={canvas} className="stage" aria-hidden="true" />
+      <canvas ref={canvas} className="stage" aria-hidden="true" hidden={flat} />
       {flat && <div className="still" aria-hidden="true" />}
       <canvas ref={flakes} className="flakes" aria-hidden="true" />
 
@@ -212,7 +226,6 @@ const Index = () => {
           </section>
         ))}
       </main>
-      <Cursor />
     </div>
   );
 };

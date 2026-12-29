@@ -365,7 +365,7 @@ ${GILD}
 // Walls that all pointed at the middle would look like a fan, so below the surface everything drifts sideways,
 // one way here and another there. Cliffs lean and overhang.
 vec3 lean(vec3 d, float r, vec4 way) {
-  vec3 a = sin(d.yzx * 2.7 + way.xyz) + .55 * sin(d.zxy * 6.1 + way.yzx * 2.) + .2 * sin(d.xyz * 13. + way.zxy * 3.);
+  vec3 a = sin(d.yzx * 2.7 + way.xyz) + .55 * sin(d.zxy * 6.1 + way.yzx * 2.);
   return normalize(d + cross(d, a) * (1. - r) * way.w);
 }
 // The stone along d at the distance r from the middle. While it changes, both shapes are solid: chunk by chunk the old
@@ -421,14 +421,14 @@ void main() {
   if (h < 0.) discard;
   float t = -b - sqrt(h), end = -b + sqrt(h), gap = 0., nearest = 1., last = t;
   bool hit = false;
-  for (int i = 0; i < 120; i++) {
+  for (int i = 0; i < 96; i++) {
     vec3 p = ro + rd * t;
     float r = length(p);
     gap = r - 1. - height(p / r, r);
     if (gap < .0012) { hit = true; break; }
     nearest = min(nearest, gap);
     last = t;
-    t += clamp(gap * .45, .0035, .06);
+    t += clamp(gap * .5, .0042, .07);
     if (t > end) break;
   }
   float pixel = 1.4 / uRadius;
@@ -464,8 +464,8 @@ void main() {
 
   // short march to the light for cast shadows
   float lit = 1.;
-  for (int i = 1; i <= 10; i++) {
-    float k = float(i) * .034;
+  for (int i = 1; i <= 8; i++) {
+    float k = float(i) * .042;
     vec3 q = p + n * .006 + uLight * k;
     float r = length(q);
     if (r > 1.19) break;

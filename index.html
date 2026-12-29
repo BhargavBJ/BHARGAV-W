@@ -14,6 +14,7 @@
       try { saved = localStorage.getItem("theme"); } catch (e) {}
       document.documentElement.dataset.theme =
         saved || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      document.documentElement.toggleAttribute("data-deep", location.pathname !== "/" || location.hash.length > 1);
     </script>
 
     <meta property="og:type" content="website" />
@@ -32,7 +33,23 @@
 </head>
 
   <body>
-    <div id="root"></div>
+    <!-- The home page's words, readable while the rest is on its way. React replaces them. -->
+    <div id="root">
+      <div class="site early">
+        <main>
+          <div class="kitchen">
+            <div class="title">
+              <h1 class="name">Bhargav B J</h1>
+              <p class="tagline">AI &amp; ML Enthusiast · Project Builder · Deep Learning Explorer · ML Researcher</p>
+            </div>
+            <a href="#about" class="label about"><span><strong>About</strong><em>Who I am</em></span></a>
+            <a href="#projects" class="label projects"><span><strong>Projects</strong><em>Straight from GitHub</em></span></a>
+            <a href="#skills" class="label skills"><span><strong>Skills</strong><em>What I work with</em></span></a>
+            <a href="#contact" class="label contact"><span><strong>Contact</strong><em>Say hello</em></span></a>
+          </div>
+        </main>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -19,7 +19,7 @@ export function createDust(canvas: HTMLCanvasElement, isDark: () => boolean) {
   let frame = 0, last = performance.now(), px = 0, py = 0, travelled = 0;
 
   function resize() {
-    const scale = Math.min(devicePixelRatio, 2);
+    const scale = Math.min(devicePixelRatio, 1.5);
     canvas.width = innerWidth * scale;
     canvas.height = innerHeight * scale;
     c.setTransform(scale, 0, 0, scale, 0, 0);

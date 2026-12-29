@@ -24,7 +24,7 @@
 }
 
 html, body, #root { height: 100%; overflow: hidden; }
-body { background: var(--bg); color: var(--text); font: 400 17px/1.6 "Nunito Sans Variable", "Avenir Next", system-ui, sans-serif; -webkit-font-smoothing: antialiased; transition: background-color 1s, color 1s; }
+body { background: var(--bg); color: var(--text); font: 400 17px/1.6 "Nunito Sans Variable", "Avenir Next", system-ui, sans-serif; -webkit-font-smoothing: antialiased; transition: background-color .7s, color .7s; }
 h1, h2, h3, .name, .label strong, .names { font-family: "Bodoni Moda Variable", Didot, "Bodoni 72", serif; font-weight: 400; font-optical-sizing: auto; }
 a { color: inherit; text-decoration: none; }
 a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
@@ -35,6 +35,8 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .site { position: fixed; inset: 0; overflow: hidden; }
 .stage, .flakes { position: absolute; inset: 0; width: 100%; height: 100%; }
 .flakes { pointer-events: none; z-index: 4; }
+.stage[hidden] { display: none; }
+[data-deep] .early { display: none; }
 .still { position: absolute; left: 50%; top: 40%; width: min(54vh, 38vw); aspect-ratio: 1; translate: -50% -50%; background: url(/sphere-light.webp) center / contain no-repeat; transition: opacity .6s; }
 [data-theme="dark"] .still { background-image: url(/sphere-dark.webp); }
 .reading .still { left: 12%; top: 54%; scale: 1.5; }
@@ -44,7 +46,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .bar > * { pointer-events: auto; }
 .home-link { margin-right: auto; }
 .bar nav { display: flex; gap: 30px; }
-.home-link, .bar nav { transition: opacity .5s, visibility .5s; }
+.home-link, .bar nav { transition: opacity .3s, visibility .3s; }
 .site:not(.reading) :is(.home-link, .bar nav) { opacity: 0; visibility: hidden; }
 .bar a { position: relative; padding: 6px 0; }
 .bar nav a::after { content: ""; position: absolute; inset: auto 0 2px; height: 1px; background: var(--accent); scale: 0 1; transform-origin: left; transition: scale .5s cubic-bezier(.2, .8, .2, 1); }
@@ -58,7 +60,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 main { position: absolute; inset: 0; perspective: 1500px; pointer-events: none; }
 .kitchen { position: absolute; inset: 0; transform-style: preserve-3d; }
 .kitchen a { pointer-events: auto; }
-.title { position: absolute; inset: calc(40vh + min(27vh, 19vw) + 3.2vh) 0 auto; text-align: center; transition: opacity .5s, translate .9s cubic-bezier(.7, 0, .2, 1), visibility .5s; }
+.title { position: absolute; inset: calc(40vh + min(27vh, 19vw) + 3.2vh) 0 auto; text-align: center; transition: opacity .5s, translate .6s cubic-bezier(.4, 0, .2, 1), visibility .5s; }
 .name { font-size: clamp(38px, min(10.5vh, 7.4vw), 128px); line-height: 1.05; letter-spacing: -.02em; color: var(--accent); }
 .name span { display: inline-block; }
 .tagline { margin-top: 1.2vh; color: var(--muted); }
@@ -66,11 +68,11 @@ main { position: absolute; inset: 0; perspective: 1500px; pointer-events: none; 
 .social a { padding: 4px 0; border-bottom: 1px solid var(--line); transition: color .3s, border-color .3s; }
 .social a:hover { color: var(--accent); border-color: var(--accent); }
 
-.label { position: absolute; top: var(--at); width: 24vw; text-align: center; transition: transform 1.1s cubic-bezier(.7, 0, .18, 1), opacity .7s, visibility .7s; }
+.label { position: absolute; top: var(--at); width: 24vw; text-align: center; transition: transform .7s cubic-bezier(.4, 0, .2, 1), opacity .4s, visibility .4s; }
 .label > span { display: block; padding: 14px 0; }
-.label strong { display: block; font-weight: 400; font-size: clamp(36px, min(4.7vw, 8.4vh), 84px); line-height: 1.1; letter-spacing: -.01em; transition: color .4s, letter-spacing .7s cubic-bezier(.2, .8, .2, 1); }
+.label strong { display: block; font-weight: 400; font-size: clamp(36px, min(4.7vw, 8.4vh), 84px); line-height: 1.1; letter-spacing: -.01em; transition: color .3s; }
 .label em { font-style: normal; color: var(--muted); font-size: 16px; }
-.label:hover strong, .label:focus-visible strong { color: var(--accent); letter-spacing: .02em; }
+.label:hover strong, .label:focus-visible strong { color: var(--accent); }
 .label:is(.about, .skills) { left: 5vw; transform: rotateY(30deg); }
 .label:is(.projects, .contact) { right: 5vw; transform: rotateY(-30deg); }
 .label:is(.about, .projects) { --at: 19vh; }
@@ -85,7 +87,7 @@ main { position: absolute; inset: 0; perspective: 1500px; pointer-events: none; 
 
 /* ---------- reading: the sphere moves aside and the section takes the rest ---------- */
 .panel { position: absolute; inset: 0 5vw 0 45vw; display: flex; flex-direction: column; opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
-.panel.on { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .3s .15s, visibility 0s .15s; }
+.panel.on { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .25s .05s, visibility 0s .05s; }
 .panel h2 { padding: 13vh 0 2.4vh; font-size: clamp(52px, 6vw, 104px); line-height: 1; letter-spacing: -.02em; outline: none; }
 .scroll { flex: 1; min-height: 0; overflow: auto; padding: 14px 18px 14vh 4px; mask-image: linear-gradient(transparent, #000 16px, #000 calc(100% - 12vh), transparent); scrollbar-width: thin; scrollbar-color: var(--line) transparent; overscroll-behavior: contain; }
 .prose { max-width: 62ch; }
@@ -117,17 +119,9 @@ form { max-width: 560px; margin-bottom: 34px; }
 .field :is(input, textarea) { display: block; width: 100%; margin-top: 6px; padding: 12px 18px; border-radius: 18px; background: var(--soft); box-shadow: inset 0 0 0 1px var(--line); color: var(--text); font-size: 17px; resize: vertical; transition: box-shadow .25s; }
 .field :is(input, textarea):focus { outline: none; box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 4px var(--ring); }
 
-/* ---------- the bead of gold that replaces the arrow ---------- */
-.beaded, .beaded * { cursor: none !important; }
-.beaded :is(input, textarea) { cursor: text !important; }
-.bead { position: fixed; left: 0; top: 0; z-index: 50; pointer-events: none; opacity: 0; }
-.beaded .bead { opacity: 1; }
-.bead i { display: block; width: 16px; height: 16px; margin: -8px; border-radius: 50%; background: radial-gradient(circle at 34% 28%, #fff3cf, #d9a93d 38%, #80560c); box-shadow: 0 2px 7px rgba(60, 40, 0, .35); transition: scale .35s cubic-bezier(.2, .8, .2, 1), opacity .2s; }
-.bead::after { content: ""; position: absolute; left: -21px; top: -21px; width: 42px; height: 42px; border: 1.5px solid var(--accent); border-radius: 50%; scale: .3; opacity: 0; transition: scale .4s cubic-bezier(.2, .8, .2, 1), opacity .2s; }
-[data-theme="dark"] .bead i { box-shadow: 0 0 18px rgba(223, 174, 66, .4); }
-.bead.link i { scale: .3; }
-:is(.bead.link, .over-sphere .bead)::after { scale: 1; opacity: 1; }
-.bead.text i { scale: 0; }
+/* ---------- the bead of gold that replaces the arrow: a real cursor, so it never lags ---------- */
+:root { cursor: url(/bead.png) 16 16, auto; cursor: image-set(url(/bead.png) 1x, url(/bead@2x.png) 2x) 16 16, auto; }
+:is(a, button, summary), .over-sphere, .over-sphere .kitchen { cursor: url(/ring.png) 16 16, pointer; cursor: image-set(url(/ring.png) 1x, url(/ring@2x.png) 2x) 16 16, pointer; }
 
 .lost { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; pointer-events: auto; }
 .lost h1 { font-size: 56px; }
